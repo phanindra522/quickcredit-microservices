@@ -2,9 +2,9 @@
   "info": {
     "_postman_id": "a1b2c3d4-quickcredit-poc",
     "name": "QuickCredit POC — Microservices",
-    "description": "Monorepo layout: `api-gateway` :8000 → `decision-service` :8004; `identity-service` :8001, `risk-service` :8002, `compliance-service` :8003.\n\nInstall `pip install -e ./shared-lib` then run uvicorn from each `*-service/` (see README.md).\n\n**Docker**: `docker compose up --build` from repo root.\n\n**OpenAPI**: `/docs` on each service.",
+    "description": "Monorepo layout: `api-gateway` :8000 → `decision-service` :8004; `identity-service` :8001, `risk-service` :8002, `compliance-service` :8003.\n\n**Risk policy id** (health + assess): `ntc_utility_rbi2026_v1` (header `X-Scoring-Policy-Id`). **Compliance**: DLG cap **4%** (JSON field remains `fldg_percentage`).\n\nInstall `pip install -e ./shared-lib` then run uvicorn from each `*-service/` (see README.md) or `scripts/start-all-local.ps1`.\n\n**Docker**: `docker compose up --build` from repo root.\n\n**OpenAPI**: `/docs` on each service.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "version": "2026.1.1"
+    "version": "2026.2.0"
   },
   "variable": [
     { "key": "gatewayUrl", "value": "http://127.0.0.1:8000" },
@@ -51,7 +51,8 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{riskUrl}}/health"
+            "url": "{{riskUrl}}/health",
+            "description": "Expect scoring_policy_id ntc_utility_rbi2026_v1 (risk-service/tests/test_health.py)."
           },
           "response": []
         },
@@ -102,9 +103,10 @@
     },
     {
       "name": "Risk service",
+      "description": "Aligns with risk-service/tests/test_assess.py. Policy id: ntc_utility_rbi2026_v1 (body + X-Scoring-Policy-Id header).",
       "item": [
         {
-          "name": "POST assess — null CIBIL REJECTED",
+          "name": "POST assess — null CIBIL REJECTED (no utility)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -114,12 +116,42 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{riskUrl}}/api/v1/risk/assess",
-            "description": "No CIBIL (null) → REJECTED, composite_score 0, body must include scoring_policy_id cibil_only_v2. If that field is missing or you see 'Thin-file/utility' text, stop the process on port 8002 and run .\\scripts\\start-risk-local.ps1 (Windows) or rebuild docker compose."
+            "description": "test_post_assess_json_null_cibil_rejected_without_utility — NTC without utility_bill_verified → REJECTED, composite_score 0, scoring_policy_id ntc_utility_rbi2026_v1."
           },
           "response": []
         },
         {
-          "name": "POST assess — CIBIL 0 REJECTED",
+          "name": "POST assess — NTC + utility verified SUCCESS",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cibil_score\": null,\n  \"monthly_income\": 45000,\n  \"utility_bill_verified\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{riskUrl}}/api/v1/risk/assess",
+            "description": "test_post_assess_ntc_utility_success — composite_score 620, status SUCCESS, MEDIUM_RISK tier at this income."
+          },
+          "response": []
+        },
+        {
+          "name": "POST assess — cibil omitted REJECTED",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"monthly_income\": 45000\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{riskUrl}}/api/v1/risk/assess",
+            "description": "test_post_assess_omitted_cibil_rejected_without_utility — same as null CIBIL when utility is false."
+          },
+          "response": []
+        },
+        {
+          "name": "POST assess — CIBIL 0 REJECTED (no utility)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -129,12 +161,27 @@
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{riskUrl}}/api/v1/risk/assess",
-            "description": "Explicit CIBIL 0 → REJECTED."
+            "description": "test_assess_zero_cibil_rejected_without_utility — thin file without utility."
           },
           "response": []
         },
         {
-          "name": "POST assess — CIBIL > 750",
+          "name": "POST assess — CIBIL 420 SUCCESS (numeric bureau)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cibil_score\": 420,\n  \"monthly_income\": 45000\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{riskUrl}}/api/v1/risk/assess",
+            "description": "test_post_assess_cibil_420_is_success_not_null_case — proves 420 is a real bureau score, not NTC null."
+          },
+          "response": []
+        },
+        {
+          "name": "POST assess — CIBIL 780 prime",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -143,7 +190,8 @@
               "raw": "{\n  \"cibil_score\": 780,\n  \"monthly_income\": 80000\n}",
               "options": { "raw": { "language": "json" } }
             },
-            "url": "{{riskUrl}}/api/v1/risk/assess"
+            "url": "{{riskUrl}}/api/v1/risk/assess",
+            "description": "CIBIL > 750 path — LOW_RISK, composite follows bureau score."
           },
           "response": []
         }
@@ -151,9 +199,10 @@
     },
     {
       "name": "Compliance service",
+      "description": "Aligns with compliance-service/tests/test_compliance_evaluate.py. DLG cap 4% (RBI 2026); JSON field name remains fldg_percentage.",
       "item": [
         {
-          "name": "POST evaluate — PASS",
+          "name": "POST evaluate — PASS (DLG at 4%)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -162,12 +211,28 @@
               "raw": "{\n  \"loan_amount\": 150000,\n  \"fldg_percentage\": 4,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
               "options": { "raw": { "language": "json" } }
             },
-            "url": "{{complianceUrl}}/api/v1/compliance/evaluate"
+            "url": "{{complianceUrl}}/api/v1/compliance/evaluate",
+            "description": "test_dlg_at_cap_passes — compliance_status PASS."
           },
           "response": []
         },
         {
-          "name": "POST evaluate — FLDG 7% FAIL",
+          "name": "POST evaluate — DLG above 4% FAIL (5%)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loan_amount\": 1,\n  \"fldg_percentage\": 5\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{complianceUrl}}/api/v1/compliance/evaluate",
+            "description": "test_post_evaluate_dlg_fail — same payload shape as pytest."
+          },
+          "response": []
+        },
+        {
+          "name": "POST evaluate — DLG 7% FAIL (optional)",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -176,7 +241,8 @@
               "raw": "{\n  \"loan_amount\": 50000,\n  \"fldg_percentage\": 7,\n  \"previous_loan_date\": null\n}",
               "options": { "raw": { "language": "json" } }
             },
-            "url": "{{complianceUrl}}/api/v1/compliance/evaluate"
+            "url": "{{complianceUrl}}/api/v1/compliance/evaluate",
+            "description": "Also fails DLG cap; higher stress than 5%."
           },
           "response": []
         },
@@ -190,7 +256,8 @@
               "raw": "{\n  \"loan_amount\": 10000,\n  \"fldg_percentage\": 3,\n  \"previous_loan_date\": \"2026-03-10\",\n  \"reference_date\": \"2026-03-20\"\n}",
               "options": { "raw": { "language": "json" } }
             },
-            "url": "{{complianceUrl}}/api/v1/compliance/evaluate"
+            "url": "{{complianceUrl}}/api/v1/compliance/evaluate",
+            "description": "test_cooling_off_fails_within_window — 10 days between dates < 15-day cooling-off (RBI 2026)."
           },
           "response": []
         }
@@ -198,34 +265,50 @@
     },
     {
       "name": "Loan process (api-gateway → decision)",
-      "description": "Requires **decision-service** (:8004) plus identity, risk, compliance. **api-gateway** (:8000) proxies POST /api/v1/loan/process to decision-service. Same body works against `{{decisionUrl}}` directly (skip gateway).",
+      "description": "Requires **decision-service** (:8004) plus identity, risk, compliance. **api-gateway** (:8000) proxies POST /api/v1/loan/process to decision-service. Bodies include **utility_bill_verified** (per `LoanProcessRequest` / decision-service orchestration). Same payloads work against `{{decisionUrl}}` directly.",
       "item": [
         {
-          "name": "POST loan/process — approved (CIBIL > 750) via gateway",
+          "name": "POST loan/process — approved (CIBIL 780) via gateway",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"aadhaar_number\": \"123456789012\",\n  \"pan_number\": \"ABCDE1234F\",\n  \"video_kyc_status\": \"COMPLETED\",\n  \"cibil_score\": 780,\n  \"monthly_income\": 45000,\n  \"loan_amount\": 150000,\n  \"fldg_percentage\": 4,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
+              "raw": "{\n  \"aadhaar_number\": \"123456789012\",\n  \"pan_number\": \"ABCDE1234F\",\n  \"video_kyc_status\": \"COMPLETED\",\n  \"cibil_score\": 780,\n  \"monthly_income\": 45000,\n  \"utility_bill_verified\": false,\n  \"loan_amount\": 150000,\n  \"fldg_percentage\": 4,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
               "options": { "raw": { "language": "json" } }
             },
-            "url": "{{gatewayUrl}}/api/v1/loan/process"
+            "url": "{{gatewayUrl}}/api/v1/loan/process",
+            "description": "Bureau prime path; risk SUCCESS then compliance PASS."
           },
           "response": []
         },
         {
-          "name": "POST loan/process — approved (same body, decision direct)",
+          "name": "POST loan/process — approved (NTC + utility) via gateway",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"aadhaar_number\": \"123456789012\",\n  \"pan_number\": \"ABCDE1234F\",\n  \"video_kyc_status\": \"COMPLETED\",\n  \"cibil_score\": 780,\n  \"monthly_income\": 45000,\n  \"loan_amount\": 150000,\n  \"fldg_percentage\": 4,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
+              "raw": "{\n  \"aadhaar_number\": \"123456789012\",\n  \"pan_number\": \"ABCDE1234F\",\n  \"video_kyc_status\": \"COMPLETED\",\n  \"cibil_score\": null,\n  \"monthly_income\": 45000,\n  \"utility_bill_verified\": true,\n  \"loan_amount\": 150000,\n  \"fldg_percentage\": 4,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{gatewayUrl}}/api/v1/loan/process",
+            "description": "Matches NTC + utility risk tests — thin file with verified utility bill substitute."
+          },
+          "response": []
+        },
+        {
+          "name": "POST loan/process — approved (same CIBIL body, decision direct)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aadhaar_number\": \"123456789012\",\n  \"pan_number\": \"ABCDE1234F\",\n  \"video_kyc_status\": \"COMPLETED\",\n  \"cibil_score\": 780,\n  \"monthly_income\": 45000,\n  \"utility_bill_verified\": false,\n  \"loan_amount\": 150000,\n  \"fldg_percentage\": 4,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{decisionUrl}}/api/v1/loan/process",
-            "description": "Same as gateway call; hits decision-service only."
+            "description": "Same as first gateway call; hits decision-service only."
           },
           "response": []
         },
@@ -236,26 +319,26 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"aadhaar_number\": \"123456789012\",\n  \"pan_number\": \"ABCDE1234F\",\n  \"video_kyc_status\": \"COMPLETED\",\n  \"cibil_score\": 0,\n  \"monthly_income\": 45000,\n  \"loan_amount\": 150000,\n  \"fldg_percentage\": 4,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
+              "raw": "{\n  \"aadhaar_number\": \"123456789012\",\n  \"pan_number\": \"ABCDE1234F\",\n  \"video_kyc_status\": \"COMPLETED\",\n  \"cibil_score\": 0,\n  \"monthly_income\": 45000,\n  \"utility_bill_verified\": false,\n  \"loan_amount\": 150000,\n  \"fldg_percentage\": 4,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{gatewayUrl}}/api/v1/loan/process",
-            "description": "Risk returns REJECTED; approved false."
+            "description": "Thin file with score 0 and no utility — risk REJECTED; approved false."
           },
           "response": []
         },
         {
-          "name": "POST loan/process — FLDG 7% rejected",
+          "name": "POST loan/process — DLG 5% rejected",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"aadhaar_number\": \"987654321098\",\n  \"pan_number\": \"VWXYZ9876A\",\n  \"video_kyc_status\": \"COMPLETED\",\n  \"cibil_score\": 720,\n  \"monthly_income\": 50000,\n  \"loan_amount\": 200000,\n  \"fldg_percentage\": 7,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
+              "raw": "{\n  \"aadhaar_number\": \"987654321098\",\n  \"pan_number\": \"VWXYZ9876A\",\n  \"video_kyc_status\": \"COMPLETED\",\n  \"cibil_score\": 720,\n  \"monthly_income\": 50000,\n  \"utility_bill_verified\": false,\n  \"loan_amount\": 200000,\n  \"fldg_percentage\": 5,\n  \"previous_loan_date\": null,\n  \"reference_date\": \"2026-03-01\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": "{{gatewayUrl}}/api/v1/loan/process",
-            "description": "Risk passes; compliance fails on FLDG > 5%."
+            "description": "Risk SUCCESS; compliance FAIL on DLG > 4% (matches test_post_evaluate_dlg_fail)."
           },
           "response": []
         }
