@@ -1,0 +1,48 @@
+# QuickCredit microservices — build from repository root: docker compose up --build
+services:
+  identity:
+    build:
+      context: .
+      dockerfile: identity-service/Dockerfile
+    ports:
+      - "8001:8001"
+
+  risk:
+    build:
+      context: .
+      dockerfile: risk-service/Dockerfile
+    ports:
+      - "8002:8002"
+
+  compliance:
+    build:
+      context: .
+      dockerfile: compliance-service/Dockerfile
+    ports:
+      - "8003:8003"
+
+  decision:
+    build:
+      context: .
+      dockerfile: decision-service/Dockerfile
+    ports:
+      - "8004:8004"
+    environment:
+      IDENTITY_SERVICE_URL: http://identity:8001
+      RISK_SERVICE_URL: http://risk:8002
+      COMPLIANCE_SERVICE_URL: http://compliance:8003
+    depends_on:
+      - identity
+      - risk
+      - compliance
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DECISION_SERVICE_URL: http://decision:8004
+    depends_on:
+      - decision
