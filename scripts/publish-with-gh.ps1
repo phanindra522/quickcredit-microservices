@@ -16,8 +16,11 @@ else {
     Write-Error "GitHub CLI (gh) not found. Install from https://cli.github.com/ or extract gh to $env:TEMP\gh_cli\bin\"
 }
 
-& $gh auth status 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) {
+$ErrorActionPreference = "Continue"
+& $gh auth status 2>&1 | Out-Null
+$authExit = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+if ($authExit -ne 0) {
     Write-Host "Not logged in. Starting device login (browser)..."
     & $gh auth login --hostname github.com --git-protocol https --web
 }
