@@ -62,6 +62,7 @@ async def orchestrate_loan_process(body: LoanProcessRequest) -> LoanProcessRespo
         {
             "cibil_score": body.cibil_score,
             "monthly_income": body.monthly_income,
+            "utility_bill_verified": body.utility_bill_verified,
         },
     )
     if risk_data["status"] != RiskStatus.SUCCESS.value:

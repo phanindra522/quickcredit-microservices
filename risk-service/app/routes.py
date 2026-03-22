@@ -21,7 +21,11 @@ def health() -> dict[str, str]:
 
 @router.post("/api/v1/risk/assess", response_model=RiskAssessResponse)
 def risk_assess(body: RiskAssessRequest) -> RiskAssessResponse:
-    r = assess_credit_risk(body.cibil_score, body.monthly_income)
+    r = assess_credit_risk(
+        body.cibil_score,
+        body.monthly_income,
+        utility_bill_verified=body.utility_bill_verified,
+    )
     return RiskAssessResponse(
         status=r.status.value,
         composite_score=r.composite_score,

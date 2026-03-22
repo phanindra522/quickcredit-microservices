@@ -7,4 +7,4 @@ def test_health():
     c = TestClient(app)
     r = c.get("/health")
     assert r.status_code == 200
-    assert r.json()["scoring_policy_id"] == "cibil_only_v2"
+    assert r.json()["scoring_policy_id"] == "ntc_utility_rbi2026_v1"

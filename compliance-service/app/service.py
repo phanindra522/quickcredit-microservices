@@ -1,4 +1,4 @@
-"""FLDG cap, cooling-off, compliance evaluation."""
+"""DLG (portfolio guarantee) cap, cooling-off, RBI 2026 compliance evaluation."""
 
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ from typing import Optional
 
 from shared_lib.models import ComplianceResult, ComplianceStatus
 
-_FLDG_CAP_PERCENT = 5.0
+# RBI 2026: DLG / guarantee must not exceed 4% of portfolio (POC uses single-deal %).
+_DLG_CAP_PERCENT = 4.0
 _COOLING_OFF_DAYS = 15
 
 
@@ -17,13 +18,14 @@ def evaluate_compliance(
     previous_loan_date: Optional[date],
     reference_date: Optional[date] = None,
 ) -> ComplianceResult:
-    """RBI 2026 POC: FLDG cap and cooling-off."""
+    """RBI 2026: DLG cap and cooling-off."""
     _ = loan_amount
-    if fldg_percentage > _FLDG_CAP_PERCENT:
+    if fldg_percentage > _DLG_CAP_PERCENT:
         return ComplianceResult(
             compliance_status=ComplianceStatus.FAIL,
             reason=(
-                f"FLDG {fldg_percentage}% exceeds RBI 2026 POC cap of {_FLDG_CAP_PERCENT}%"
+                f"DLG {fldg_percentage}% exceeds RBI 2026 limit of {_DLG_CAP_PERCENT}% "
+                "of portfolio"
             ),
         )
 
@@ -41,7 +43,7 @@ def evaluate_compliance(
 
     return ComplianceResult(
         compliance_status=ComplianceStatus.PASS,
-        reason="FLDG and cooling-off checks passed",
+        reason="DLG and cooling-off checks passed (RBI 2026)",
     )
 
 

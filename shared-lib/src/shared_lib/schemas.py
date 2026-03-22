@@ -8,7 +8,8 @@ from typing import Any, Optional
 from pydantic import BaseModel, Field
 
 # Single source of truth for risk API contract (health + assess responses).
-RISK_SCORING_POLICY_ID = "cibil_only_v2"
+# NTC: thin-file applicants may use verified utility bill data (RBI 2026).
+RISK_SCORING_POLICY_ID = "ntc_utility_rbi2026_v1"
 
 
 class IdentityCheckRequest(BaseModel):
@@ -27,6 +28,7 @@ class IdentityCheckResponse(BaseModel):
 class RiskAssessRequest(BaseModel):
     cibil_score: Optional[int] = None
     monthly_income: float = Field(..., ge=0)
+    utility_bill_verified: bool = False
 
 
 class RiskAssessResponse(BaseModel):
@@ -55,6 +57,10 @@ class LoanProcessRequest(BaseModel):
     video_kyc_status: str
     cibil_score: Optional[int] = None
     monthly_income: float = Field(..., ge=0)
+    utility_bill_verified: bool = Field(
+        default=False,
+        description="When True, allows NTC (thin bureau) using verified utility bill substitute.",
+    )
     loan_amount: float = Field(..., ge=0)
     fldg_percentage: float = Field(..., ge=0)
     previous_loan_date: Optional[date] = None
